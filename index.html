@@ -1432,6 +1432,7 @@ function bank(s, r) { const b = doneOf(r) ? bookOf(s, r.mode) : null; if (!b || 
 // 保存に失敗したあとはメモリと保存の両方を読み、記録（日ごとの結果・帳など）は合わせ、途中経過は進んだほう（同じなら新しく保存したほう）を使う
 // 読んだ記録の形と値をそろえる（引き継ぎコードや手で書きかえた記録に、字や範囲外の数が入っていても画面の HTML に入れない。2026-11-05 CodeRabbit）
 // 日付は形だけでなく、実在する日か確かめる（2026-11-99 のような記録を取り込まない。2026-11-06 CodeRabbit）
+const RENAMED = [["エタン", "ペンタン"], ["メタノール", "ジエチルエーテル"], ["メチルアミン", "ジメチルアミン"], ["クロロメタン", "1,2-ジクロロエタン"]];
 const DATE = { test: (k) => typeof k === "string" && /^\d{4}-\d\d-\d\d$/.test(k) && !isNaN(Date.parse(k)) && new Date(k + "T00:00:00Z").toISOString().slice(0, 10) === k }, NAMES = new Set(MOLS.map((m) => m.n));
 const int = (v, lo, hi) => { v = Math.floor(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; };
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -1443,7 +1444,10 @@ function tidyRun(r, m) {
   return o;
 }
 function tidy(s) {
-  const dex = {}, d0 = obj(s.dex); for (const k in d0) if (NAMES.has(k)) dex[k] = int(d0[k], 1, 3); s.dex = dex;
+  const dex = {}, d0 = obj(s.dex); for (const k in d0) if (NAMES.has(k)) dex[k] = int(d0[k], 1, 3);
+  // 2026-12-14 一重の段の入れ替え：前の分子の★は、入れ替わった分子へ引き継ぐ（高いほう）。黙って消さない
+  for (const [o, n] of RENAMED) if (o in d0 && NAMES.has(n)) dex[n] = Math.max(dex[n] || 0, int(d0[o], 1, 3));
+  s.dex = dex;
   for (const b of ["days", "hdays", "pdays"]) { const o = {}, src = obj(s[b]); for (const k in src) if (DATE.test(k) && src[k] && Array.isArray(src[k].m) && src[k].m.length <= 3) o[k] = { m: src[k].m.map((x) => int(x, 0, 99)) }; s[b] = o; }
   const runs = {}, r0 = obj(s.runs); for (const m of ["d", "h", "p", "a", "e"]) if (m in r0) runs[m] = tidyRun(r0[m], m); s.runs = runs;
   const ap = {}, a0 = obj(s.apark); for (const k in a0) if (DATE.test(k)) ap[k] = tidyRun(a0[k], "a"); s.apark = ap;
@@ -1757,6 +1761,7 @@ function dex() {
   Core.screens.mark("dex"); // 「戻る」でホームへ（sync-template の migrateBack）
   const s = load();
   app.innerHTML = `<header><button class="icon" id="back" aria-label="ホームへ">←</button><h1>分子帳<small>${Object.keys(s.dex).length}/${MOLS.length}</small></h1><span></span></header>
+    <p class="note">2026年12月：一重の段の4つを大きい分子に入れ替えました（${RENAMED.map(([o, n]) => `${esc(o)}→${esc(n)}`).join("・")}）。前の分子の★は、入れ替えた分子に引き継いでいます。</p>
     <p class="note">作った分子が集まります。押すとその分子だけ練習できます（まだの分子も）。</p>
     ${[1, 2, 3, 4].map((st) => `<h2 class="dexh">${st}. ${STAGE[st]}</h2><div class="dex">${MOLS.map((m, i) => (m.st !== st ? "" : m.n in s.dex ? `<button data-i="${i}" aria-label="${esc(m.n)} ${m.f} 星${s.dex[m.n]}つ"><b>${esc(m.n)}</b><span class="f">${F(m)}</span>${starStr(s.dex[m.n])}<small>${esc(m.t)}</small></button>` : `<button class="unk" data-i="${i}" aria-label="まだの分子 ${m.f}"><b>？</b><span class="f">${F(m)}</span><small>まだ</small></button>`)).join("")}</div>`).join("")}
     ${footer()}`;

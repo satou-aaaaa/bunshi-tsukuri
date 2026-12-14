@@ -312,6 +312,9 @@ try {
     await p.reload();
     const s = await p.evaluate(() => window.__bt.load());
     check("記録の値をそろえる：星は1〜3の数・知らない分子は消す・自己ベストは数・形のちがう途中経過は捨てる", s.dex["プロパン"] === 1 && s.dex["酢酸"] === 3 && !("ないもの" in s.dex) && s.ebest === 0 && s.days["2026-11-09"].m[0] === 0 && !s.days["<x>"] && s.runs.e && !("life" in s.runs.e) && s.runs.d === null && s.runs.p === null && s.apark["2026-11-08"] === null, JSON.stringify(s).slice(0, 300));
+    await p.evaluate((K) => localStorage.setItem(K, JSON.stringify({ v: 1, tut: true, dex: { "エタン": 3, "メタノール": 2, "ジメチルアミン": 3, "メチルアミン": 1 } })), KEY);
+    const mg = await p.evaluate(() => window.__bt.load().dex);
+    check("入れ替えた分子の★を引き継ぐ（エタン→ペンタン・高いほうを残す。2026-12-14 黙って消さない）", mg["ペンタン"] === 3 && mg["ジエチルエーテル"] === 2 && mg["ジメチルアミン"] === 3 && !("エタン" in mg), JSON.stringify(mg));
     await p.click("#go-dex"); await p.click("#back"); await p.click("#go-e");
     check("書きかえた記録で分子帳・とことんを開いても、HTML が入らずエラーも出ない", (await p.evaluate(() => !window.__x && !document.querySelector("img[src=x]")) && (await p.locator("#quit").count()) === 1));
     await p.context().close();
