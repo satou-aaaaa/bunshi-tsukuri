@@ -51,6 +51,9 @@ const HANDS = { C: 4, N: 3, O: 2, Cl: 1 }; // chem.js とは別に書く（高�
     if (!m.c || m.c.length > 26 || !m.t || m.t.length > 26) bad.push(`${m.n}:手がかり・ひとことの長さ`);
   }
   check(`分子${M.length}個：手の数・H の数・つながり・化学式・段・文の長さが合う`, bad.length === 0 && M.length >= 40, bad.slice(0, 8).join(" / "));
+  // 2026-12-14 おもしろさの見直し（satou さんが選んだ）：一重の段で原子2つ（1回つなぐだけ）は始めの練習の2つまで
+  const two = M.filter((m) => m.st === 1 && m.a.length === 2).map((m) => m.n);
+  check("一重の段で原子2つだけの分子は2つまで（つなぐだけで終わらない）", two.length <= 2, two.join("・"));
   // 同じ形の分子が無い：全部の並べ方の中でいちばん小さい書き方（正規形）を比べる（chem.js の same とは別の数え方）
   const perms = (n) => { const out = []; const rec = (a, rest) => { if (!rest.length) return out.push(a); rest.forEach((x, i) => rec([...a, x], rest.filter((_, j) => j !== i))); }; rec([], [...Array(n).keys()]); return out; };
   const P = {}; const canon = (g) => { const n = g.a.length, mt = g.a.map(() => new Array(n).fill(0)); for (const [i, j, o] of g.b) if (o) { mt[i][j] = o; mt[j][i] = o; } let best = null; for (const p of (P[n] = P[n] || perms(n))) { let s = p.map((i) => g.a[i]).join(",") + "|"; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) s += mt[p[i]][p[j]]; if (best === null || s < best) best = s; } return best; };
@@ -297,7 +300,7 @@ try {
     await p.click("#go-p");
     const r = await p.evaluate((K) => { const g = window.__bt, st = g.state(), pos = {}; st.L.perm.forEach((t, j) => (pos[t] = j)); for (const [i, j, o] of st.C.b) for (let k = 0; k < o; k++) { g.tap(pos[i]); g.tap(pos[j]); } const orig = Storage.prototype.getItem; let n = 0; Storage.prototype.getItem = function (k) { const v = orig.call(this, k); if (k !== K || ++n < 2) return v; const s = JSON.parse(v); s.runs.p = Object.assign({}, s.runs.p, { id: "other-tab" }); return JSON.stringify(s); }; try { g.submit(); } finally { Storage.prototype.getItem = orig; } return { n, verdict: !!document.querySelector(".verdict") }; }, KEY);
     check("できたときに別のタブで回が変わっていたら、できた画面を出さない", r.n >= 2 && !r.verdict, JSON.stringify(r));
-    check("保存に失敗したあと別のタブが保存しても、両方の日の記録を残し、分子帳の★は高いほう", await p.evaluate((K) => { const g = window.__bt, s0 = g.load(); mem = JSON.stringify(Object.assign({}, s0, { t: 5, days: { "2000-01-01": { m: [0] } }, dex: { "エタン": 3 } })); localStorage.setItem(K, JSON.stringify(Object.assign({}, s0, { t: 9, days: { "2000-01-02": { m: [0] } }, dex: { "エタン": 1 } }))); const r = g.load(); mem = null; return !!r.days["2000-01-01"] && !!r.days["2000-01-02"] && r.dex["エタン"] === 3; }, KEY));
+    check("保存に失敗したあと別のタブが保存しても、両方の日の記録を残し、分子帳の★は高いほう", await p.evaluate((K) => { const g = window.__bt, s0 = g.load(); mem = JSON.stringify(Object.assign({}, s0, { t: 5, days: { "2000-01-01": { m: [0] } }, dex: { "プロパン": 3 } })); localStorage.setItem(K, JSON.stringify(Object.assign({}, s0, { t: 9, days: { "2000-01-02": { m: [0] } }, dex: { "プロパン": 1 } }))); const r = g.load(); mem = null; return !!r.days["2000-01-01"] && !!r.days["2000-01-02"] && r.dex["プロパン"] === 3; }, KEY));
     check("保存に失敗したタブの時刻が進んでいても、別のタブで先に進んだ途中経過を古いメモリで戻さない", await p.evaluate((K) => { const g = window.__bt, s0 = g.load(), base = { mode: "d", date: "2000-01-01", list: [1, 2, 3], id: "x", res: [] }; mem = JSON.stringify(Object.assign({}, s0, { t: 99, runs: { d: Object.assign({}, base) } })); localStorage.setItem(K, JSON.stringify(Object.assign({}, s0, { t: 1, runs: { d: Object.assign({}, base, { res: [0] }) } }))); const r = g.load(); mem = null; return r.runs.d.res.length === 1; }, KEY));
     check("結果を見る前に別のタブが次の日を保存しても、終えた日の記録を残す", await p.evaluate((K) => { const g = window.__bt, s0 = g.load(), base = { mode: "d", date: "2000-01-01", list: [1, 2, 3], res: [] }; mem = JSON.stringify(Object.assign({}, s0, { t: 5, runs: { d: Object.assign({}, base, { res: [0, 0, 1] }) } })); localStorage.setItem(K, JSON.stringify(Object.assign({}, s0, { t: 9, runs: { d: Object.assign({}, base, { date: "2000-01-02" }) } }))); const r = g.load(); mem = null; return !!r.days["2000-01-01"] && r.runs.d.date === "2000-01-02"; }, KEY));
     check("時計が戻っても、保存の時刻 t は前より大きくなる", await p.evaluate((K) => { const s0 = JSON.parse(localStorage.getItem(K)); const far = Date.now() + 1e9; localStorage.setItem(K, JSON.stringify(Object.assign({}, s0, { t: far }))); save(() => {}); return JSON.parse(localStorage.getItem(K)).t > far; }, KEY));
@@ -305,10 +308,10 @@ try {
   }
   { // 引き継ぎコードや手で書きかえた記録に、字や範囲外の数が入っていても、画面の HTML に入れず、落ちない
     const p = await newPage();
-    await p.evaluate((K) => localStorage.setItem(K, JSON.stringify({ v: 1, tut: true, dex: { "エタン": "<img src=x onerror=window.__x=1>", "酢酸": 99, "ないもの": 3 }, ebest: "<b>9</b>", days: { "2026-11-09": { m: ["<i>", 1, 0] }, "<x>": { m: [0] } }, runs: { e: { mode: "e", date: "2026-11-10", list: [0, 1], res: [], life: "<script>" }, d: { mode: "d", date: "2026-11-10", list: ["a"], res: [] }, p: { mode: "p", date: "x", list: [0], res: "bad" } }, apark: { "2026-11-08": { bad: 1 } } })), KEY);
+    await p.evaluate((K) => localStorage.setItem(K, JSON.stringify({ v: 1, tut: true, dex: { "プロパン": "<img src=x onerror=window.__x=1>", "酢酸": 99, "ないもの": 3 }, ebest: "<b>9</b>", days: { "2026-11-09": { m: ["<i>", 1, 0] }, "<x>": { m: [0] } }, runs: { e: { mode: "e", date: "2026-11-10", list: [0, 1], res: [], life: "<script>" }, d: { mode: "d", date: "2026-11-10", list: ["a"], res: [] }, p: { mode: "p", date: "x", list: [0], res: "bad" } }, apark: { "2026-11-08": { bad: 1 } } })), KEY);
     await p.reload();
     const s = await p.evaluate(() => window.__bt.load());
-    check("記録の値をそろえる：星は1〜3の数・知らない分子は消す・自己ベストは数・形のちがう途中経過は捨てる", s.dex["エタン"] === 1 && s.dex["酢酸"] === 3 && !("ないもの" in s.dex) && s.ebest === 0 && s.days["2026-11-09"].m[0] === 0 && !s.days["<x>"] && s.runs.e && !("life" in s.runs.e) && s.runs.d === null && s.runs.p === null && s.apark["2026-11-08"] === null, JSON.stringify(s).slice(0, 300));
+    check("記録の値をそろえる：星は1〜3の数・知らない分子は消す・自己ベストは数・形のちがう途中経過は捨てる", s.dex["プロパン"] === 1 && s.dex["酢酸"] === 3 && !("ないもの" in s.dex) && s.ebest === 0 && s.days["2026-11-09"].m[0] === 0 && !s.days["<x>"] && s.runs.e && !("life" in s.runs.e) && s.runs.d === null && s.runs.p === null && s.apark["2026-11-08"] === null, JSON.stringify(s).slice(0, 300));
     await p.click("#go-dex"); await p.click("#back"); await p.click("#go-e");
     check("書きかえた記録で分子帳・とことんを開いても、HTML が入らずエラーも出ない", (await p.evaluate(() => !window.__x && !document.querySelector("img[src=x]")) && (await p.locator("#quit").count()) === 1));
     await p.context().close();
@@ -330,7 +333,7 @@ try {
     await q.close();
   }
   { // 引き継ぎコード（shared-workflows template/qa/transfer-check.mjs）
-    const sample = { [KEY]: JSON.stringify({ v: 1, tut: true, days: { "2026-11-09": { m: [0, 1, 0] } }, hdays: {}, pdays: {}, dex: { "エタン": 3, "酢酸": 2 }, runs: {}, kofi: {}, ach: {}, apark: {}, ebest: 7, t: 1 }) };
+    const sample = { [KEY]: JSON.stringify({ v: 1, tut: true, days: { "2026-11-09": { m: [0, 1, 0] } }, hdays: {}, pdays: {}, dex: { "プロパン": 3, "酢酸": 2 }, runs: {}, kofi: {}, ach: {}, apark: {}, ebest: 7, t: 1 }) };
     await checkTransfer({ browser, url, game: "bunshi-tsukuri", sample, check, open: async (page) => { await page.evaluate(() => { const d = document.getElementById("howto"); if (d.open) d.close(); if (window.Core && Core.coach && Core.coach.active()) Core.coach.leave(); }); } });
   }
 } catch (e) {
