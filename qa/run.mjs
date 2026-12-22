@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { checkTransfer } from "./transfer-check.mjs";
 import { checkSwStall } from "./sw-check.mjs";
 
@@ -101,7 +102,17 @@ const HANDS = { C: 4, N: 3, O: 2, Cl: 1 }; // chem.js とは別に書く（高�
   }
   // 1周（並びの長さ）のあいだ、同じ分子は出ない
   const rep = [];
-  for (const [slot, pool] of [[0, P.a], [1, P.b], [2, P.c]]) for (let c = 0; c < 6; c++) { const got = seenA.slice(c * pool.length, (c + 1) * pool.length).map((x) => x[slot]); if (got.length === pool.length && new Set(got).size !== pool.length) rep.push(`${slot}:${c}`); }
+  // 2026-12-25（SMALL_FROM）からの今日の3分子は、一重・二重/三重の枠を原子3つ以上の分子から選ぶので、その枠は SMALL_FROM から数え直した周で見る
+  for (const [slot, pool, from] of [[0, X.big(M, P.a), X.SMALL_FROM], [1, X.big(M, P.b), X.SMALL_FROM], [2, P.c, 0]]) for (let c = 0; c < 6; c++) { const got = seenA.slice(from + c * pool.length, from + (c + 1) * pool.length).map((x) => x[slot]); if (got.length === pool.length && new Set(got).size !== pool.length) rep.push(`${slot}:${c}`); }
+  { // 2026-12-22 おもしろさの見直し：今日の3分子のうち2つが原子2つ（押して2回で終わり）の日があった
+    const small = seenA.map((a, d) => [a, d]).filter(([a, d]) => d >= X.SMALL_FROM && a.slice(0, 2).some((x) => M[x].a.length < 3)).map(([, d]) => d);
+    check("今日の3分子の一重・二重/三重の枠に、原子2つの分子は出ない（SMALL_FROM から3年分）", small.length === 0 && X.SMALL_FROM === 50, small.slice(0, 5).join(","));
+    const old = []; for (let d = 0; d < X.SMALL_FROM; d++) old.push(X.daily(M, d).join(","));
+    const hold = []; for (let d = 0; d < X.SMALL_FROM; d++) hold.push(X.hard(M, d).join(","));
+    const sha = (s) => createHash("sha1").update(s).digest("hex");
+    check("SMALL_FROM より前の日の今日の3分子・上級は変わらない（過去の日・取りこぼしの日の問題を変えない）", sha(old.join("|")) === "a52bec5c0f64c89c71a825f975d309043dc25414" && sha(hold.join("|")) === "8861a174b8c013dab3516c153c4dcbbb4620f923", sha(old.join("|")));
+    const lvl = (slot) => seenA.slice(X.SMALL_FROM).reduce((t, a) => t + M[a[slot]].a.length, 0) / (seenA.length - X.SMALL_FROM);
+    check("今日の3分子の原子の数の平均：一重の枠・二重/三重の枠とも3.3以上（直す前は3.5と3.0）", lvl(0) >= 3.3 && lvl(1) >= 3.3, `${lvl(0).toFixed(2)} / ${lvl(1).toFixed(2)}`); }
   check("今日の3分子は一重・二重/三重・大きな分子から1つずつ、上級の2分子は今日と重ならない（3年分・毎回同じ）", bad.length === 0, bad.slice(0, 5).join(" / "));
   { const g = {}, hb = []; for (let d = 0; d < 1095; d++) for (const [x, c] of X.hardDay(M, d)) (g[c] = g[c] || []).push(x); for (const [c, l] of Object.entries(g)) if (new Set(l).size !== l.length) hb.push(c);
     check("上級も1周するまで同じ分子は出ない（3年分。今日と重なって飛ばした分子は後に回す）", hb.length === 0 && Object.keys(g).length > 30, hb.join(",")); }
