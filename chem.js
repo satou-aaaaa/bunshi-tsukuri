@@ -77,7 +77,15 @@
   // n 日目に並びの何番目を使うか。1周（並びの長さの日数）ごとに種で混ぜ直し、1周するまで同じものは出ない
   function cyc(pool, salt, n) { const L = pool.length, c = Math.floor(n / L), order = shuffle(pool, rng(seedOf(salt + ":" + c))); return order[((n % L) + L) % L]; }
   // 今日の3分子：一重だけ・二重/三重・大きな分子から1つずつ（n は始めた日からの日数）
-  function daily(M, n) { const P = pools(M); return [cyc(P.a, "a", n), cyc(P.b, "b", n), cyc(P.c, "c", n)]; }
+  // 2026-12-25（n = 50）から、一重だけ・二重/三重の枠には原子2つの分子（H₂O₂・O₂・エチレンなど）を出さない（押して2回で終わり、3分子のうち2つが考えずに終わる日があった。2026-12-22 おもしろさの見直し）。
+  // 原子2つの分子は、上級（手がかりなし）・練習・とことん・分子帳には今までどおり出る。それより前の日の今日の3分子は変えない（新しい並びは SMALL_FROM 日目から数え直す）
+  const SMALL_FROM = 50;
+  const big = (M, pool) => pool.filter((i) => M[i].a.length >= 3);
+  function daily(M, n) {
+    const P = pools(M);
+    if (n < SMALL_FROM) return [cyc(P.a, "a", n), cyc(P.b, "b", n), cyc(P.c, "c", n)];
+    return [cyc(big(M, P.a), "a3", n - SMALL_FROM), cyc(big(M, P.b), "b3", n - SMALL_FROM), cyc(P.c, "c", n)];
+  }
   // 上級の2分子：二重/三重と大きな分子をまぜた並びを、始めた日から順に1日2つずつ使う。今日の3分子と同じものはその日は飛ばして後に回し、
   // 1周（並びを全部使う）するまで同じ分子は出さない。残りが足りなくなったら、残りを先にして次の周の並びをつなぐ（日ごとの番号から直接は決めない。2026-11-05 CodeRabbit）
   const HCACHE = new WeakMap();
@@ -98,6 +106,6 @@
   const SUB = "₀₁₂₃₄₅₆₇₈₉";
   const sub = (f) => f.replace(/\d+/g, (d) => [...d].map((c) => SUB[+c]).join(""));
 
-  const B = { HANDS, rng, seedOf, shuffle, key, mat, check, ready, same, bestMap, hintMove, layout, pools, cyc, daily, hard, hardDay, sub };
+  const B = { HANDS, rng, seedOf, shuffle, key, mat, check, ready, same, bestMap, hintMove, layout, pools, cyc, daily, hard, hardDay, sub, big, SMALL_FROM };
   if (typeof module !== "undefined") module.exports = B; else root.CHEM = B;
 })(this);
